@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172033">
+<title>D&D Combat Board</title>
+<style>
+:root{color-scheme:dark;--bg:#101725;--panel:#192438;--panel2:#22314a;--line:#34445e;--text:#edf2fa;--muted:#a8b6ca;--accent:#e0b85a;--danger:#d76b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;justify-content:space-between;background:#131e30;position:sticky;top:0;z-index:5}
+h1{font-size:18px;margin:0;letter-spacing:.02em}.sub{font-size:12px;color:var(--muted)}
+button,input,select{font:inherit;color:inherit}button{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:8px 11px;cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:#80642b;border-color:#b28c3e}button.danger{border-color:#874c56;color:#ffc2c2}button.active{outline:2px solid var(--accent);background:#39445a}
+input,select{background:#101a2a;border:1px solid var(--line);border-radius:7px;padding:7px;min-width:0;width:100%}
+label{display:block;color:var(--muted);font-size:12px;margin:0 0 4px}.field{min-width:0}.row{display:flex;gap:7px;align-items:center}.row>*{flex:1}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px;padding:12px;max-width:1600px;margin:auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.toolbar button{font-size:12px;padding:7px 9px}
+.board-wrap{overflow:auto;background:#0b1220;border:1px solid var(--line);border-radius:10px;max-height:76vh;touch-action:pan-x pan-y}
+canvas{display:block;touch-action:pan-x pan-y;max-width:none}
+.section{border-top:1px solid var(--line);padding-top:11px;margin-top:11px}.section:first-child{border-top:0;padding-top:0;margin-top:0}
+h2{font-size:14px;margin:0 0 9px;color:#f5d98e}.small{font-size:12px;color:var(--muted)}.stack{display:grid;gap:8px}.two{display:grid;grid-template-columns:1fr 1fr;gap:7px}.three{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.token-list,.initiative-list{display:grid;gap:5px}.token-item,.init-item{display:flex;align-items:center;gap:7px;background:#111c2d;border:1px solid var(--line);border-radius:8px;padding:7px}
+.swatch{width:13px;height:13px;border-radius:50%;flex:none}.token-item span.name,.init-item span.name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.init-item.current{border-color:var(--accent);background:#3a3425}.init-item button{padding:3px 7px}
+.pill{font-size:11px;color:#f1d58c;border:1px solid #74623c;border-radius:20px;padding:2px 6px}
+.hidden{display:none!important}.status{font-size:11px;color:#c9d4e4}.footer{padding:10px 14px;color:var(--muted);font-size:11px;text-align:center}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.board-wrap{max-height:62vh}header{position:static}}
+@media(max-width:480px){header{align-items:flex-start;flex-direction:column}.layout{padding:7px;gap:8px}.panel{padding:9px}.two{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+ <div><h1>⚔ D&D Combat Board</h1><div class="sub">A reusable tabletop for encounters</div></div>
+ <div class="row" style="flex:0 0 auto"><button id="exportBtn">Export battle</button><button id="importBtn">Import battle</button><input id="fileInput" type="file" accept=".json,application/json" class="hidden"></div>
+</header>
+<main class="layout">
+ <section class="panel">
+  <div class="toolbar" id="tools">
+   <button data-tool="select" class="active">Select / move</button>
+   <button data-tool="wall">Wall</button><button data-tool="water">Water</button><button data-tool="difficult">Difficult terrain</button><button data-tool="tree">Tree</button><button data-tool="rock">Rock</button><button data-tool="erase">Erase</button><button data-tool="measure">Measure</button>
+  </div>
+  <div class="board-wrap"><canvas id="board" width="800" height="600" aria-label="Battle map grid"></canvas></div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+   <span id="boardStatus" class="small" style="flex:2">Select a token to move it, or choose a terrain tool.</span>
+   <button id="clearTerrainBtn">Clear terrain</button><button id="newBattleBtn" class="danger">New battle</button>
+  </div>
+ </section>
+ <aside class="panel">
+  <div class="section">
+   <h2>Map settings</h2>
+   <div class="three">
+    <div class="field"><label>Width (squares)</label><input id="mapW" type="number" min="5" max="60" value="20"></div>
+    <div class="field"><label>Height</label><input id="mapH" type="number" min="5" max="50" value="15"></div>
+    <div class="field"><label>Feet / square</label><input id="feet" type="number" min="1" max="20" value="5"></div>
+   </div><button id="resizeBtn" style="width:100%;margin-top:7px">Apply map size</button>
+  </div>
+  <div class="section">
+   <h2>Add a creature</h2>
+   <div class="stack">
+    <div class="field"><label>Name</label><input id="tokenName" placeholder="e.g. Goblin 1"></div>
+    <div class="two">
+     <div class="field"><label>Side</label><select id="tokenSide"><option value="player">Player</option><option value="enemy">Enemy</option><option value="neutral">Neutral</option></select></div>
+     <div class="field"><label>Color</label><input id="tokenColor" type="color" value="#4d9bdb"></div>
+    </div>
+    <div class="two">
+     <div class="field"><label>Creature size</label><select id="tokenSize"><option value="tiny">Tiny (½)</option><option value="small">Small (1×1)</option><option value="medium" selected>Medium (1×1)</option><option value="large">Large (2×2)</option><option value="huge">Huge (3×3)</option><option value="gargantuan">Gargantuan (4×4)</option><option value="custom">Custom</option></select></div>
+     <div class="field"><label>Label (optional)</label><input id="tokenLabel" placeholder="e.g. P1"></div>
+    </div>
+    <div class="two hidden" id="customSize">
+     <div class="field"><label>Width (squares)</label><input id="customW" type="number" min=".5" max="12" step=".5" value="1"></div>
+     <div class="field"><label>Height (squares)</label><input id="customH" type="number" min=".5" max="12" step=".5" value="1"></div>
+    </div>
+    <button id="addTokenBtn" class="primary">Add creature to map</button>
+   </div>
+   <div class="section"><h2>Creatures on map</h2><div id="tokenList" class="token-list small">No creatures yet.</div></div>
+  </div>
+  <div class="section">
+   <h2>Area of effect</h2>
+   <div class="stack">
+    <div class="field"><label>Spell / effect name</label><input id="aoeName" placeholder="e.g. Fireball"></div>
+    <div class="two">
+     <div class="field"><label>Shape</label><select id="aoeShape"><option value="circle">Circle</option><option value="square">Square</option><option value="cone">Cone</option><option value="line">Line</option></select></div>
+     <div class="field"><label>Size (squares)</label><input id="aoeSize" type="number" min="1" max="30" value="4"></div>
+    </div>
+    <div class="two">
+     <div class="field"><label>Color</label><input id="aoeColor" type="color" value="#ed774f"></div>
+     <div class="field"><label>Direction</label><select id="aoeDir"><option value="right">Right →</option><option value="left">Left ←</option><option value="up">Up ↑</option><option value="down">Down ↓</option></select></div>
+    </div>
+    <button id="addAoeBtn">Place effect (tap map)</button>
+    <div id="aoeList" class="small">No area effects.</div>
+   </div>
+  </div>
+  <div class="section">
+   <h2>Initiative tracker</h2>
+   <div class="two">
+    <div class="field"><label>Creature</label><select id="initToken"></select></div>
+    <div class="field"><label>Initiative</label><input id="initScore" type="number" value="10"></div>
+   </div>
+   <button id="addInitBtn" style="width:100%;margin-top:7px">Add to initiative</button>
+   <div class="row" style="margin-top:8px"><span class="pill" id="roundLabel">Round 1</span><span class="small" id="turnLabel">No active turn</span></div>
+   <div class="row" style="margin:7px 0"><button id="prevTurnBtn">← Previous</button><button id="nextTurnBtn" class="primary">Next turn →</button><button id="skipTurnBtn">Skip turn</button></div>
+   <div id="initiativeList" class="initiative-list small">No initiative entries.</div>
+  </div>
+  <div class="section">
+   <h2>Status effects</h2>
+   <div class="two">
+    <div class="field"><label>Creature</label><select id="effectToken"></select></div>
+    <div class="field"><label>Effect</label><input id="effectName" placeholder="Bless, poisoned…"></div>
+   </div>
+   <div class="two" style="margin-top:7px">
+    <div class="field"><label>Duration (rounds)</label><input id="effectRounds" type="number" min="1" max="99" placeholder="Blank = ongoing"></div>
+    <div class="field"><label>Color</label><input id="effectColor" type="color" value="#e0b85a"></div>
+   </div>
+   <button id="addEffectBtn" style="width:100%;margin-top:7px">Add status effect</button>
+   <div id="effectList" class="small" style="margin-top:7px">No status effects.</div>
+  </div>
+  <div class="section small">Autosaves in this browser. Use <b>Export battle</b> to keep a backup or move an encounter to another device.</div>
+ </aside>
+</main>
+<div class="footer">Distances are straight-line measurements. The measuring tool does not calculate routes around walls.</div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const canvas=$('board'),ctx=canvas.getContext('2d');
+const CELL=40, STORAGE='dnd-combat-board-v1';
+const footprints={tiny:[.5,.5],small:[1,1],medium:[1,1],large:[2,2],huge:[3,3],gargantuan:[4,4]};
+let state={w:20,h:15,feet:5,terrain:[],tokens:[],aoes:[],initiative:[],round:1,turn:0};
+let tool='select',drag=null,measureStart=null,measureEnd=null,placingAoe=false;
+const uid=()=>Math.random().toString(36).slice(2,10);
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+function save(){try{localStorage.setItem(STORAGE,JSON.stringify(state))}catch(e){$('boardStatus').textContent='Autosave unavailable in this browser; export a backup.'}}
+function load(){try{const s=JSON.parse(localStorage.getItem(STORAGE));if(s&&s.w&&s.h)state={...state,...s}}catch(e){}}
+function resizeCanvas(){canvas.width=state.w*CELL;canvas.height=state.h*CELL;draw()}
+function cellAt(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width/CELL,y:(e.clientY-r.top)*canvas.height/r.height/CELL}}
+function tokenSize(t){return t.size==='custom'?[t.w||1,t.h||1]:(footprints[t.size]||[1,1])}
+function tokenAt(p){for(let i=state.tokens.length-1;i>=0;i--){const t=state.tokens[i],s=tokenSize(t);if(p.x>=t.x&&p.x<t.x+s[0]&&p.y>=t.y&&p.y<t.y+s[1])return t}return null}
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#111b2b';ctx.fillRect(0,0,canvas.width,canvas.height);
+ for(const t of state.terrain){const x=t.x*CELL,y=t.y*CELL;
+  if(t.type==='water'){ctx.fillStyle='#235477';ctx.fillRect(x,y,CELL,CELL);ctx.strokeStyle='#4a8bb1';ctx.beginPath();ctx.moveTo(x+5,y+22);ctx.quadraticCurveTo(x+15,y+13,x+25,y+22);ctx.quadraticCurveTo(x+32,y+28,x+37,y+20);ctx.stroke()}
+  else if(t.type==='difficult'){ctx.fillStyle='#74613a';ctx.fillRect(x,y,CELL,CELL);ctx.fillStyle='#c9a65b';for(let k=0;k<3;k++){ctx.beginPath();ctx.arc(x+10+k*10,y+12+(k%2)*12,2,0,Math.PI*2);ctx.fill()}}
+  else if(t.type==='wall'){ctx.fillStyle='#8793a5';ctx.fillRect(x+2,y+2,CELL-4,CELL-4);ctx.strokeStyle='#c5cedb';ctx.strokeRect(x+2,y+2,CELL-4,CELL-4)}
+  else if(t.type==='tree'){ctx.fillStyle='#285b46';ctx.beginPath();ctx.arc(x+20,y+20,16,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#70a17c';ctx.stroke()}
+  else if(t.type==='rock'){ctx.fillStyle='#747d8a';ctx.beginPath();ctx.moveTo(x+7,y+32);ctx.lineTo(x+12,y+9);ctx.lineTo(x+29,y+5);ctx.lineTo(x+36,y+28);ctx.closePath();ctx.fill()}
+ }
+ // grid
+ ctx.strokeStyle='rgba(190,207,230,.22)';ctx.lineWidth=1;
+ for(let x=0;x<=state.w;x++){ctx.beginPath();ctx.moveTo(x*CELL+.5,0);ctx.lineTo(x*CELL+.5,canvas.height);ctx.stroke()}
+ for(let y=0;y<=state.h;y++){ctx.beginPath();ctx.moveTo(0,y*CELL+.5);ctx.lineTo(canvas.width,y*CELL+.5);ctx.stroke()}
+ // aoe
+ for(const a of state.aoes){const x=a.x*CELL,y=a.y*CELL,n=a.size*CELL;ctx.save();ctx.globalAlpha=.28;ctx.fillStyle=a.color;ctx.strokeStyle=a.color;ctx.lineWidth=2;
+  if(a.shape==='circle'){ctx.beginPath();ctx.arc(x+CELL/2,y+CELL/2,n/2,0,Math.PI*2);ctx.fill();ctx.stroke()}
+  if(a.shape==='square'){ctx.fillRect(x,y,n,n);ctx.strokeRect(x,y,n,n)}
+  if(a.shape==='cone'){ctx.beginPath();let ex=x+CELL/2,ey=y+CELL/2;if(a.dir==='right'){ctx.moveTo(ex,ey);ctx.lineTo(ex+n,ey-n*.55);ctx.lineTo(ex+n,ey+n*.55)}if(a.dir==='left'){ctx.moveTo(ex,ey);ctx.lineTo(ex-n,ey-n*.55);ctx.lineTo(ex-n,ey+n*.55)}if(a.dir==='up'){ctx.moveTo(ex,ey);ctx.lineTo(ex-n*.55,ey-n);ctx.lineTo(ex+n*.55,ey-n)}if(a.dir==='down'){ctx.moveTo(ex,ey);ctx.lineTo(ex-n*.55,ey+n);ctx.lineTo(ex+n*.55,ey+n)}ctx.closePath();ctx.fill();ctx.stroke()}
+  if(a.shape==='line'){ctx.lineWidth=Math.max(5,CELL*.18);ctx.beginPath();ctx.moveTo(x+CELL/2,y+CELL/2);let dx=a.dir==='right'?n:a.dir==='left'?-n:0,dy=a.dir==='down'?n:a.dir==='up'?-n:0;ctx.lineTo(x+CELL/2+dx,y+CELL/2+dy);ctx.stroke()}
+  ctx.restore();ctx.fillStyle='#fff';ctx.font='11px system-ui';ctx.fillText(a.name||a.shape,x+4,y+13)
+ }
+ // tokens
+ for(const t of state.tokens){const s=tokenSize(t),x=t.x*CELL,y=t.y*CELL,w=s[0]*CELL,h=s[1]*CELL;
+  ctx.fillStyle=t.color;ctx.globalAlpha=.9;ctx.fillRect(x+2,y+2,w-4,h-4);ctx.globalAlpha=1;ctx.strokeStyle=t.side==='enemy'?'#ffb1a8':t.side==='player'?'#b9e3ff':'#f1d58c';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,w-4,h-4);
+  ctx.fillStyle='#101725';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 12px system-ui';ctx.fillText((t.label||t.name).slice(0,Math.max(3,Math.floor(w/7))),x+w/2,y+h/2);
+  const eff=state.tokens.find(z=>z.id===t.id)?.effects||[];eff.forEach((e,i)=>{ctx.fillStyle=e.color||'#e0b85a';ctx.beginPath();ctx.arc(x+w-7-(i%3)*10,y+7+Math.floor(i/3)*10,4,0,Math.PI*2);ctx.fill()});
+ }
+ // measure
+ if(measureStart&&measureEnd){ctx.strokeStyle='#f4dc8e';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(measureStart.x*CELL,measureStart.y*CELL);ctx.lineTo(measureEnd.x*CELL,measureEnd.y*CELL);ctx.stroke();ctx.setLineDash([]);const d=Math.hypot(measureEnd.x-measureStart.x,measureEnd.y-measureStart.y),txt=`${d.toFixed(1)} squares / ${(d*state.feet).toFixed(1)} ft`;ctx.fillStyle='#f4dc8e';ctx.font='bold 13px system-ui';ctx.fillText(txt,measureEnd.x*CELL+8,measureEnd.y*CELL-8)}
+}
+function renderLists(){
+ $('tokenList').innerHTML=state.tokens.length?state.tokens.map(t=>`<div class="token-item"><i class="swatch" style="background:${t.color}"></i><span class="name">${esc(t.name)}</span><span class="status">${esc(t.side)}</span><button data-del-token="${t.id}" title="Remove">×</button></div>`).join(''):'No creatures yet.';
+ const opts=state.tokens.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+ $('initToken').innerHTML=opts;$('effectToken').innerHTML=opts;
+ $('aoeList').innerHTML=state.aoes.length?state.aoes.map(a=>`<div class="row" style="margin:4px 0"><span>${esc(a.name||a.shape)} · ${a.size}</span><button data-del-aoe="${a.id}">Remove</button></div>`).join(''):'No area effects.';
+ $('initiativeList').innerHTML=state.initiative.length?state.initiative.map((v,i)=>{const t=state.tokens.find(t=>t.id===v.tokenId);return `<div class="init-item ${i===state.turn?'current':''}"><b>${v.score}</b><span class="name">${esc(t?.name||'Removed creature')}</span><button data-up="${i}">↑</button><button data-down="${i}">↓</button><button data-del-init="${i}">×</button></div>`}).join(''):'No initiative entries.';
+ $('roundLabel').textContent=`Round ${state.round}`;$('turnLabel').textContent=state.initiative[state.turn]?`Turn: ${state.tokens.find(t=>t.id===state.initiative[state.turn].tokenId)?.name||'—'}`:'No active turn';
+ const effects=[];state.tokens.forEach(t=>(t.effects||[]).forEach((e,i)=>effects.push({t,e,i})));
+ $('effectList').innerHTML=effects.length?effects.map(({t,e,i})=>`<div class="row" style="margin:4px 0"><span><i class="swatch" style="display:inline-block;vertical-align:middle;background:${e.color}"></i> ${esc(t.name)}: ${esc(e.name)} ${e.timed?`(${e.rounds}r)`:'(ongoing)'}</span><button data-del-effect="${t.id}:${i}">×</button></div>`).join(''):'No status effects.';
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function persist(){save();draw();renderLists()}
+function setTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===t));$('boardStatus').textContent=({select:'Select and drag creatures.',measure:'Tap two points on the map to measure distance.',erase:'Tap terrain or a creature to erase it.'})[t]||`Tap or drag on the map to paint: ${t}.`}
+document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.tool)));
+$('tokenSize').addEventListener('change',()=>$('customSize').classList.toggle('hidden',$('tokenSize').value!=='custom'));
+$('addTokenBtn').onclick=()=>{const name=$('tokenName').value.trim()||`${$('tokenSide').value==='enemy'?'Enemy':'Creature'} ${state.tokens.length+1}`,size=$('tokenSize').value;let w=1,h=1;if(size==='custom'){w=clamp(+$('customW').value||1,.5,12);h=clamp(+$('customH').value||1,.5,12)}state.tokens.push({id:uid(),name,label:$('tokenLabel').value.trim(),side:$('tokenSide').value,color:$('tokenColor').value,size,w,h,x:1+(state.tokens.length%5)*2,y:1+Math.floor(state.tokens.length/5)*2,effects:[]});$('tokenName').value='';$('tokenLabel').value='';persist()};
+$('resizeBtn').onclick=()=>{state.w=clamp(parseInt($('mapW').value)||20,5,60);state.h=clamp(parseInt($('mapH').value)||15,5,50);state.feet=clamp(parseFloat($('feet').value)||5,1,20);state.terrain=state.terrain.filter(t=>t.x<state.w&&t.y<state.h);state.tokens.forEach(t=>{t.x=clamp(t.x,0,Math.max(0,state.w-tokenSize(t)[0]));t.y=clamp(t.y,0,Math.max(0,state.h-tokenSize(t)[1]))});resizeCanvas();persist()};
+$('addAoeBtn').onclick=()=>{placingAoe=true;setTool('select');$('boardStatus').textContent='Tap the map to place the area effect.'};
+$('addInitBtn').onclick=()=>{const id=$('initToken').value;if(!id)return;state.initiative.push({tokenId:id,score:parseInt($('initScore').value)||0});state.initiative.sort((a,b)=>b.score-a.score);state.turn=0;persist()};
+function stepTurn(){if(!state.initiative.length)return;state.turn++;if(state.turn>=state.initiative.length){state.turn=0;state.round++;state.tokens.forEach(t=>{t.effects=(t.effects||[]).map(e=>e.timed?{...e,rounds:e.rounds-1}:e).filter(e=>!e.timed||e.rounds>0)})}persist()}
+$('nextTurnBtn').onclick=stepTurn;$('skipTurnBtn').onclick=stepTurn;
+$('prevTurnBtn').onclick=()=>{if(!state.initiative.length)return;if(state.turn>0)state.turn--;else if(state.round>1){state.round--;state.turn=state.initiative.length-1}persist()};
+$('addEffectBtn').onclick=()=>{const t=state.tokens.find(t=>t.id===$('effectToken').value),name=$('effectName').value.trim();if(!t||!name)return;const rounds=parseInt($('effectRounds').value);t.effects.push({name,color:$('effectColor').value,timed:Number.isFinite(rounds)&&rounds>0,rounds:Number.isFinite(rounds)&&rounds>0?rounds:0});$('effectName').value='';$('effectRounds').value='';persist()};
+$('tokenList').onclick=e=>{const id=e.target.dataset.delToken;if(id){state.tokens=state.tokens.filter(t=>t.id!==id);state.initiative=state.initiative.filter(v=>v.tokenId!==id);state.turn=clamp(state.turn,0,Math.max(0,state.initiative.length-1));persist()}};
+$('aoeList').onclick=e=>{const id=e.target.dataset.delAoe;if(id){state.aoes=state.aoes.filter(a=>a.id!==id);persist()}};
+$('initiativeList').onclick=e=>{const el=e.target;if(el.dataset.delInit!==undefined){state.initiative.splice(+el.dataset.delInit,1);state.turn=clamp(state.turn,0,Math.max(0,state.initiative.length-1));persist();return}if(el.dataset.up!==undefined||el.dataset.down!==undefined){const i=+(el.dataset.up??el.dataset.down),j=i+(el.dataset.up!==undefined?-1:1);if(j<0||j>=state.initiative.length)return;[state.initiative[i],state.initiative[j]]=[state.initiative[j],state.initiative[i]];state.turn=j;persist()}};
+$('effectList').onclick=e=>{const k=e.target.dataset.delEffect;if(k){const [id,i]=k.split(':');const t=state.tokens.find(t=>t.id===id);if(t){t.effects.splice(+i,1);persist()}}};
+function paint(p){const x=Math.floor(p.x),y=Math.floor(p.y);if(x<0||y<0||x>=state.w||y>=state.h)return;const idx=state.terrain.findIndex(t=>t.x===x&&t.y===y);if(tool==='erase'){if(idx>=0)state.terrain.splice(idx,1);else{const t=tokenAt(p);if(t)state.tokens=state.tokens.filter(z=>z.id!==t.id)}return}if(['wall','water','difficult','tree','rock'].includes(tool)){if(idx>=0)state.terrain[idx].type=tool;else state.terrain.push({x,y,type:tool})}}
+canvas.addEventListener('pointerdown',e=>{const p=cellAt(e);if(placingAoe){state.aoes.push({id:uid(),name:$('aoeName').value.trim()||$('aoeShape').value,shape:$('aoeShape').value,size:clamp(+$('aoeSize').value||4,1,30),color:$('aoeColor').value,dir:$('aoeDir').value,x:clamp(Math.floor(p.x),0,state.w-1),y:clamp(Math.floor(p.y),0,state.h-1)});placingAoe=false;persist();return}
+ if(tool==='measure'){if(!measureStart){measureStart=p;measureEnd=null}else{measureEnd=p;const d=Math.hypot(measureEnd.x-measureStart.x,measureEnd.y-measureStart.y);$('boardStatus').textContent=`${d.toFixed(1)} squares = ${(d*state.feet).toFixed(1)} feet. Tap again to start a new measurement.`;measureStart=null}draw();return}
+ if(['wall','water','difficult','tree','rock','erase'].includes(tool)){paint(p);drag={painting:true};persist();return}
+ const t=tokenAt(p);if(t){drag={token:t,dx:p.x-t.x,dy:p.y-t.y};canvas.setPointerCapture(e.pointerId)}else{drag=null}
+});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;const p=cellAt(e);if(drag.painting){paint(p);draw()}else if(drag.token){const s=tokenSize(drag.token);drag.token.x=clamp(p.x-drag.dx,0,state.w-s[0]);drag.token.y=clamp(p.y-drag.dy,0,state.h-s[1]);draw()}});
+canvas.addEventListener('pointerup',()=>{if(drag){drag=null;persist()}});
+canvas.addEventListener('pointercancel',()=>{drag=null;persist()});
+$('clearTerrainBtn').onclick=()=>{if(confirm('Clear all terrain from this map?')){state.terrain=[];persist()}};
+$('newBattleBtn').onclick=()=>{if(confirm('Start a new battle? This clears the current map, creatures, effects and initiative from this browser. Export first if you want to keep it.')){state={w:20,h:15,feet:5,terrain:[],tokens:[],aoes:[],initiative:[],round:1,turn:0};$('mapW').value=20;$('mapH').value=15;$('feet').value=5;measureStart=measureEnd=null;resizeCanvas();persist()}};
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dnd-battle-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url)};
+$('importBtn').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const s=JSON.parse(await f.text());if(!s.w||!s.h||!Array.isArray(s.tokens)||!Array.isArray(s.terrain))throw Error('This does not look like a battle file.');state={...state,...s};$('mapW').value=state.w;$('mapH').value=state.h;$('feet').value=state.feet||5;resizeCanvas();persist();$('boardStatus').textContent='Battle imported successfully.'}catch(err){alert('Could not import file: '+err.message)}e.target.value=''};
+load();$('mapW').value=state.w;$('mapH').value=state.h;$('feet').value=state.feet;resizeCanvas();renderLists();
+})();
+</script>
+</body>
+</html>
