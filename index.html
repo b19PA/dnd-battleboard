@@ -55,6 +55,35 @@ h2{font-size:14px;margin:0 0 9px;color:#f5d98e}.small{font-size:12px;color:var(-
 .hidden{display:none!important}.status{font-size:11px;color:#c9d4e4}.footer{padding:10px 14px;color:var(--muted);font-size:11px;text-align:center}
 @media(max-width:900px){.tracker-row{grid-template-columns:1fr}.layout{grid-template-columns:1fr}.board-wrap{max-height:62vh}header{position:static}}
 @media(max-width:480px){header{align-items:flex-start;flex-direction:column}.tracker-row{padding:7px 7px 0;gap:8px}.layout{padding:7px;gap:8px}.panel{padding:9px}.two{grid-template-columns:1fr 1fr}}
+
+/* Three-column combat workspace: combat panels left, map center, tools right */
+@media(min-width:1001px){
+ body{display:grid;grid-template-columns:240px minmax(420px,1fr) 300px;grid-template-rows:auto 1fr;min-height:100vh;align-items:start}
+ header{grid-column:1/-1;grid-row:1}
+ .tracker-row{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:8px;padding:10px 0 10px 10px;width:100%;max-width:none;min-width:0}
+ .tracker-panel{width:100%;padding:8px}
+ .tracker-panel .two{grid-template-columns:1fr 1fr;gap:5px}
+ .tracker-panel .initiative-list{grid-template-columns:1fr;gap:3px}
+ .tracker-panel .init-item{padding:4px 5px}
+ .tracker-panel #effectList{display:grid;grid-template-columns:1fr;gap:4px}
+ .tracker-panel #effectList .row{min-width:0;flex:initial;padding:4px 5px}
+ .layout{display:contents}
+ .layout>section{grid-column:2;grid-row:2;margin:10px 0 10px 10px;min-width:0}
+ .layout>aside{grid-column:3;grid-row:2;margin:10px 10px 10px 10px;max-height:calc(100vh - 80px);overflow:auto}
+ .board-wrap{max-height:calc(100vh - 155px)}
+}
+@media(max-width:1000px){
+ body{display:block}
+ .tracker-row{display:grid;grid-template-columns:1fr 1fr;padding:8px 8px 0;max-width:none}
+ .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px}
+ .board-wrap{max-height:62vh}
+}
+@media(max-width:700px){
+ .tracker-row{grid-template-columns:1fr}
+ .layout{grid-template-columns:1fr}
+ .layout>aside{max-height:none;overflow:visible}
+}
+
 </style>
 </head>
 <body>
